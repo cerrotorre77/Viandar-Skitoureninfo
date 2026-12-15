@@ -58,6 +58,7 @@ ul.rt .wt{grid-row:1/3;grid-column:2;align-self:center;font-size:11.5px;color:va
 select.mode{appearance:auto;padding:6px 8px;opacity:1}
 .pop dl{grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
 .snw{font-size:13px;margin:4px 0}.snw b{font-variant-numeric:tabular-nums}
+.tip .maplibregl-popup-content{padding:5px 9px;font-size:12.5px}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(29,58,138,.92);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:999px;z-index:2;max-width:calc(100% - 140px)}
 #hint:empty{display:none}
 .maplibregl-popup-content{font:13px system-ui,sans-serif;padding:8px 10px}
@@ -130,7 +131,7 @@ map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution
 const sprite=new Image();const spriteReady=new Promise(r=>{sprite.onload=r});sprite.src=SPRITE_PNG;const pending=new Set();
 const addImg=id=>{const m=SPRITE_JSON[id];if(!m||map.hasImage(id))return;const c=document.createElement('canvas');c.width=m.width;c.height=m.height;const x=c.getContext('2d');x.drawImage(sprite,m.x,m.y,m.width,m.height,0,0,m.width,m.height);map.addImage(id,x.getImageData(0,0,m.width,m.height),{pixelRatio:m.pixelRatio||2})};
 map.on('styleimagemissing',e=>{if(sprite.complete&&sprite.naturalWidth)addImg(e.id);else{pending.add(e.id);spriteReady.then(()=>{pending.forEach(addImg);pending.clear()})}});
-let ready=false,before;const LYR={cor:['cor','path'],sac:['sac'],hn:['hn'],wrz:['wrz'],imis:['imis-c','imis-t']};
+let ready=false,before;const LYR={cor:['cor','path'],sac:['sac','sacv-hit','sacv-hov'],hn:['hn'],wrz:['wrz'],imis:['imis-c','imis-t']};
 const fc=f=>({type:'FeatureCollection',features:f});
 const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_markers')?'hiking_route_markers':undefined;
  map.addSource('dem',{type:'raster-dem',tiles:[DEM],tileSize:512,encoding:'terrarium',maxzoom:14});
@@ -143,6 +144,9 @@ const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_mar
  map.addLayer({id:'snow-l',type:'line',source:'snow',paint:{'line-color':['get','fill'],'line-width':.6,'line-opacity':.9}},'wrz');
  map.addSource('sac',{type:'raster',tiles:[WMTS(LAYER)],tileSize:256,maxzoom:17,bounds:[5.9,45.8,10.5,47.85]});
  map.addLayer({id:'sac',type:'raster',source:'sac',paint:{'raster-opacity':.9}},before);
+ map.addSource('sacv',{type:'geojson',data:fc([])});
+ map.addLayer({id:'sacv-hov',type:'line',source:'sacv',filter:['==',['get','fid'],''],layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#e8590c','line-width':5,'line-opacity':.85}},before);
+ map.addLayer({id:'sacv-hit',type:'line',source:'sacv',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#000','line-width':16,'line-opacity':.01}});
  map.addSource('path',{type:'geojson',data:fc([])});
  map.addLayer({id:'path',type:'line',source:'path',layout:{'line-cap':'round','line-join':'round'},paint:{'line-color':'#0b1a66','line-width':['case',['get','sel'],3.2,1.6],'line-opacity':['case',['get','sel'],1,.75]}},before);
  map.addSource('off',{type:'geojson',data:fc([])});
@@ -156,13 +160,13 @@ const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_mar
  map.addLayer({id:'imis-c',type:'circle',source:'imis',paint:{'circle-radius':['interpolate',['linear'],['zoom'],7,['case',['get','snow'],4,2.5],12,['case',['get','snow'],8,5]],'circle-color':['get','col'],'circle-stroke-color':['case',['get','snow'],'#0b1a66','#7b8794'],'circle-stroke-width':1.5}});
  map.addLayer({id:'imis-t',type:'symbol',source:'imis',minzoom:9,layout:{'text-field':['get','lab'],'text-font':['Inter-SemiBold'],'text-size':11,'text-offset':[0,1.2],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#0b1a66','text-halo-color':'#fff','text-halo-width':1.8}});
  map.on('mouseenter','imis-c',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','imis-c',()=>map.getCanvas().style.cursor='');
- applyLayers();if(AREA)addCor();if(AREA&&AREA.res.length)draw();hint();loadSnow();showImis();
+ applyLayers();if(AREA)addCor();if(AREA&&AREA.res.length)draw();hint();loadSnow();showImis();loadSacv();
 };
 map.on('load',init);const tryInit=()=>{if(!ready&&map.isStyleLoaded())init()};map.on('idle',tryInit);const iv=setInterval(()=>{tryInit();if(ready)clearInterval(iv)},400);
 const vis=l=>document.querySelector(`.mode[data-l="${l}"]`).getAttribute('aria-pressed')==='true';
 function applyLayers(){if(!ready)return;for(const [k,ls] of Object.entries(LYR))ls.forEach(l=>map.getLayer(l)&&map.setLayoutProperty(l,'visibility',vis(k)?'visible':'none'))}
 document.querySelectorAll('.mode[data-l]').forEach(b=>b.addEventListener('click',()=>{b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));applyLayers()}));
-function hint(){$('hint').textContent=map.getZoom()<11&&!AREA?'Hineinzoomen und eine rote Skiroute anklicken':''}
+function hint(){$('hint').textContent=map.getZoom()<10&&!AREA?'Hineinzoomen, dann lassen sich die Skirouten anklicken':''}
 map.on('zoomend',hint);
 let is3d=false;const set3d=on=>{is3d=on;$('b3d').textContent=on?'2D':'3D';
  if(on){map.setTerrain({source:'dem',exaggeration:1.3});const r=selRes();map.easeTo({pitch:68,bearing:r?r.bear:map.getBearing(),zoom:Math.min(13.5,Math.max(12.5,map.getZoom())),center:r?r.mid:map.getCenter(),duration:1400})}
@@ -187,7 +191,30 @@ $('rl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)re
 document.querySelectorAll('[data-ex]').forEach(b=>b.addEventListener('click',()=>{$('q').value=b.dataset.ex;search(b.dataset.ex)}));
 
 // Klick auf Skiroute
-map.on('click',async e=>{const sf=vis('imis')&&map.getLayer('imis-c')?map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:['imis-c']}):[];if(sf.length){imisPopup(sf[0].properties.c,e.lngLat);return}
+// Skirouten im Kartenausschnitt als anklickbare Linien laden (ab Zoom 10)
+const SACV=new Map();let sacvBox=null,sacvTok=0;
+async function loadSacv(){if(!ready||map.getZoom()<10)return;const b=map.getBounds();const v=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()];
+ if(sacvBox&&v[0]>=sacvBox[0]&&v[1]>=sacvBox[1]&&v[2]<=sacvBox[2]&&v[3]<=sacvBox[3])return;
+ const dx=(v[2]-v[0])*.3,dy=(v[3]-v[1])*.3;const q=[v[0]-dx,v[1]-dy,v[2]+dx,v[3]+dy];const my=++sacvTok;
+ const j=await fetch(`${API}/MapServer/identify?geometryType=esriGeometryEnvelope&geometry=${q.join(',')}&imageDisplay=1000,1000,96&mapExtent=${q.join(',')}&tolerance=0&layers=all:${LAYER}&sr=4326&geometryFormat=geojson&limit=200&lang=de`).then(r=>r.json()).catch(()=>null);
+ if(!j||my!==sacvTok)return;sacvBox=(j.results||[]).length>=200?v:q;
+ (j.results||[]).filter(x=>x.properties&&x.properties.target_name).forEach(x=>SACV.set(x.featureId,x));
+ map.getSource('sacv').setData(fc([...SACV.values()].map(x=>({type:'Feature',properties:{fid:x.featureId,n:x.properties.target_name,s:x.properties.name,d:x.properties.difficulty_de||''},geometry:x.geometry}))))}
+let sacvT;map.on('moveend',()=>{clearTimeout(sacvT);sacvT=setTimeout(loadSacv,250)});
+function pickRoutes(pt){const L=['sacv-hit','path','off'].filter(l=>map.getLayer(l)&&map.getLayoutProperty(l,'visibility')!=='none');if(!L.length)return[];
+ const F=map.queryRenderedFeatures([[pt.x-7,pt.y-7],[pt.x+7,pt.y+7]],{layers:L});const m=new Map();
+ F.forEach(f=>{const p=f.properties;const id=p.fid||(f.layer.id==='off'&&SELF);if(id&&!m.has(id))m.set(id,{fid:id,n:p.n||'',s:p.s||''})});return[...m.values()]}
+function routeChoice(R,ll){const pop=new maplibregl.Popup({maxWidth:'280px'}).setLngLat(ll).setHTML(`<b>Mehrere Skirouten</b><ul>${R.slice(0,10).map(x=>`<li><a href="#" data-f="${esc(x.fid)}">${esc(x.n)}</a> ${esc(x.s)}</li>`).join('')}</ul>`).addTo(map);
+ pop.getElement().addEventListener('click',ev=>{const a=ev.target.closest('[data-f]');if(a){ev.preventDefault();pop.remove();openRoute(a.dataset.f)}})}
+// Hervorheben und Name beim Überfahren
+const tip=new maplibregl.Popup({closeButton:false,closeOnClick:false,offset:12,className:'tip'});let hovId='';
+map.on('mousemove',e=>{if(!ready)return;const h=pickRoutes(e.point);const id=h.length?h[0].fid:'';map.getCanvas().style.cursor=h.length?'pointer':'';
+ if(id!==hovId){hovId=id;map.setFilter('sacv-hov',['==',['get','fid'],id&&id!==SELF?id:'']);if(id){tip.setLngLat(e.lngLat).setHTML(`<b>${esc(h[0].n)}</b>${h[0].s?' · '+esc(h[0].s):''}${h.length>1?`<br><span class="mu">und ${h.length-1} weitere</span>`:''}`).addTo(map)}else tip.remove()}
+ else if(id)tip.setLngLat(e.lngLat)});
+map.getCanvas().addEventListener('mouseleave',()=>{tip.remove();hovId='';if(map.getLayer('sacv-hov'))map.setFilter('sacv-hov',['==',['get','fid'],''])});
+map.on('click',async e=>{tip.remove();const sf=vis('imis')&&map.getLayer('imis-c')?map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:['imis-c']}):[];if(sf.length){imisPopup(sf[0].properties.c,e.lngLat);return}
+ const hit=pickRoutes(e.point);if(hit.length===1){openRoute(hit[0].fid);return}
+ if(hit.length>1){routeChoice(hit,e.lngLat);return}
  if(map.getZoom()<10){map.flyTo({center:e.lngLat,zoom:12,duration:800});return}
  const b=map.getBounds();const sz=map.getCanvas();const ext=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(',');
  const j=await fetch(`${API}/MapServer/identify?geometryType=esriGeometryPoint&geometry=${e.lngLat.lng},${e.lngLat.lat}&imageDisplay=${sz.clientWidth},${sz.clientHeight},96&mapExtent=${ext}&tolerance=8&layers=all:${LAYER}&sr=4326&returnGeometry=false&lang=de`).then(r=>r.json()).catch(()=>null);
@@ -260,7 +287,7 @@ function draw(){const A=AREA;if(!A||!ready||!A.cv)return;const g=A.cv.getContext
  for(let i=0;i<A.W*A.H;i++){let v=0;for(const r of R)if(r.c[i]>v)v=r.c[i];let a=v/255;const vs=sel?sel.c[i]/255:0;if(sel)a=Math.max(a*.5,vs);
   if(a<=0)continue;const t=Math.pow(a,1.4);d[i*4]=185-165*t;d[i*4+1]=196-149*t;d[i*4+2]=242-84*t;d[i*4+3]=Math.round(60+180*Math.pow(a,.8))}
  g.putImageData(im,0,0);const src=map.getSource('cor');if(src){src.play();setTimeout(()=>src.pause(),60)}
- map.getSource('path').setData(fc(R.map(r=>({type:'Feature',properties:{sel:r===sel},geometry:{type:'LineString',coordinates:r.path}}))));
+ map.getSource('path').setData(fc(R.map(r=>({type:'Feature',properties:{sel:r===sel,fid:r.f.featureId,n:r.f.properties.target_name,s:r.f.properties.name},geometry:{type:'LineString',coordinates:r.path}}))));
  const t=sel&&sel.t;map.getSource('off').setData(fc(t?[{type:'Feature',properties:{},geometry:t.f.geometry}]:[]));
  map.getSource('pts').setData(fc(t?[{type:'Feature',properties:{n:t.f.properties.target_name+(t.f.properties.target_altitude?' '+t.f.properties.target_altitude:'')},geometry:{type:'Point',coordinates:t.ep}},{type:'Feature',properties:{n:'Start '+Math.round(t.hs)+' m'},geometry:{type:'Point',coordinates:t.sp}}]:[]))}
 function netList(){const A=AREA;if(!A)return;const L=A.tours.map((t,k)=>({t,k})).filter(x=>x.t.f.featureId!==SELF);$('net').hidden=!L.length;
