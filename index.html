@@ -53,7 +53,11 @@ ul.rt .wt{grid-row:1/3;grid-column:2;align-self:center;font-size:11.5px;color:va
 .mode.d3{background:var(--deep);color:#fff;opacity:1}
 #legend{position:absolute;left:10px;top:62px;max-width:250px;background:rgba(255,255,255,.95);border-radius:10px;padding:10px 12px;font-size:12px;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.12)}
 #legend div{display:flex;align-items:center;gap:7px;margin:3px 0}
-#legend b{display:block;margin:6px 0 2px}#legend b:first-child{margin-top:0}
+#legend b{display:block;margin:6px 0 2px}
+#legend #lgSnow,#legend #lgImis{display:block;margin:0}#legend b:first-child{margin-top:0}
+select.mode{appearance:auto;padding:6px 8px;opacity:1}
+.pop dl{grid-template-columns:auto 1fr;gap:2px 10px;font-size:13px}
+.snw{font-size:13px;margin:4px 0}.snw b{font-variant-numeric:tabular-nums}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:10px;background:rgba(29,58,138,.92);color:#fff;font-size:12.5px;padding:6px 12px;border-radius:999px;z-index:2;max-width:calc(100% - 140px)}
 #hint:empty{display:none}
 .maplibregl-popup-content{font:13px system-ui,sans-serif;padding:8px 10px}
@@ -74,7 +78,7 @@ ul.rt .wt{grid-row:1/3;grid-column:2;align-self:center;font-size:11.5px;color:va
   <div class="blk mu small">
    <p>So entsteht das Netz: Für jede Skiroute sucht das Programm im Höhenmodell den günstigsten Aufstieg. Grundlage ist die Gehzeit nach Munter. Gelände über 30° wird stark gemieden, über 40° fast ganz, Wildruhezonen ebenfalls. Blau ist alles, was höchstens rund eine Viertelstunde Umweg bedeutet. Je dunkler, desto näher am günstigsten Weg.</p>
    <p>Modell zur Veranschaulichung. Wald, kleine Felsstufen und die Lawinenlage kennt es nicht. Ersetzt weder Lawinenbulletin noch Beurteilung vor Ort.</p>
-   <p>Quellen: Karte <a href="https://ridian.pro" target="_blank" rel="noopener">Ridian</a> von Ubique, © OpenStreetMap · Höhenmodell <a href="https://mapterhorn.com" target="_blank" rel="noopener">Mapterhorn</a> mit swissALTI3D © swisstopo · Skirouten und Hangneigung © swisstopo · Wildruhezonen © BAFU · Routenbewertung © <a href="https://www.skitourenguru.ch" target="_blank" rel="noopener">Skitourenguru</a></p>
+   <p>Quellen: Karte <a href="https://ridian.pro" target="_blank" rel="noopener">Ridian</a> von Ubique, © OpenStreetMap · Höhenmodell <a href="https://mapterhorn.com" target="_blank" rel="noopener">Mapterhorn</a> mit swissALTI3D © swisstopo · Skirouten und Hangneigung © swisstopo · Wildruhezonen © BAFU · Schneekarten, IMIS Messwerte und SNOWPACK © <a href="https://www.slf.ch" target="_blank" rel="noopener">WSL-Institut für Schnee- und Lawinenforschung SLF</a> · Routenbewertung © <a href="https://www.skitourenguru.ch" target="_blank" rel="noopener">Skitourenguru</a></p>
   </div>
  </div>
 </aside>
@@ -85,6 +89,8 @@ ul.rt .wt{grid-row:1/3;grid-column:2;align-self:center;font-size:11.5px;color:va
   <button class="mode" data-l="sac" aria-pressed="true">Skirouten swisstopo</button>
   <button class="mode" data-l="hn" aria-pressed="false">Hangneigung über 30°</button>
   <button class="mode" data-l="wrz" aria-pressed="true">Wildruhezonen</button>
+  <select class="mode" id="snow" aria-label="Schneekarte SLF"><option value="">Schneekarte aus</option><option value="hs/map/HS1D" selected>Schneehöhe</option><option value="hn/map/HN1D">Neuschnee 1 Tag</option><option value="hn/map/HN2D">Neuschnee 2 Tage</option><option value="hn/map/HN3D">Neuschnee 3 Tage</option></select>
+  <button class="mode" data-l="imis" aria-pressed="true">SNOWPACK Stationen</button>
  </div>
  <div id="legend">
   <b>Berechnete Korridore</b>
@@ -94,6 +100,7 @@ ul.rt .wt{grid-row:1/3;grid-column:2;align-self:center;font-size:11.5px;color:va
   <div><svg width="26" height="8"><line x1="2" y1="4" x2="24" y2="4" stroke="#e8590c" stroke-width="4" stroke-dasharray="6 3"/></svg>gewählte Skiroute</div>
   <div><svg width="26" height="8"><line x1="2" y1="4" x2="24" y2="4" stroke="#d0021b" stroke-width="2"/></svg>Skirouten</div>
   <div><svg width="26" height="10"><rect width="24" height="10" fill="#fb3418" opacity=".5"/></svg>Wildruhezone</div>
+  <div id="lgSnow"></div><div id="lgImis"></div>
  </div>
  <div id="hint">Ab Zoom 11 eine rote Skiroute anklicken</div>
 </div>
@@ -119,11 +126,11 @@ const map=new maplibregl.Map({container:'map',style:STYLE,bounds:[[5.9,45.8],[10
 map.addControl(new maplibregl.NavigationControl({visualizePitch:true}),'bottom-right');
 map.addControl(new maplibregl.GeolocateControl({positionOptions:{enableHighAccuracy:true}}),'bottom-right');
 map.addControl(new maplibregl.ScaleControl({unit:'metric'}),'bottom-left');
-map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'Karte Ridian von Ubique · © OpenStreetMap · Höhenmodell Mapterhorn, swissALTI3D © swisstopo · Skirouten, Hangneigung © swisstopo · Wildruhezonen © BAFU · Bewertung © Skitourenguru'}),'bottom-right');
+map.addControl(new maplibregl.AttributionControl({compact:true,customAttribution:'Karte Ridian von Ubique · © OpenStreetMap · Höhenmodell Mapterhorn, swissALTI3D © swisstopo · Skirouten, Hangneigung © swisstopo · Wildruhezonen © BAFU · Schnee © <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a> · Bewertung © Skitourenguru'}),'bottom-right');
 const sprite=new Image();const spriteReady=new Promise(r=>{sprite.onload=r});sprite.src=SPRITE_PNG;const pending=new Set();
 const addImg=id=>{const m=SPRITE_JSON[id];if(!m||map.hasImage(id))return;const c=document.createElement('canvas');c.width=m.width;c.height=m.height;const x=c.getContext('2d');x.drawImage(sprite,m.x,m.y,m.width,m.height,0,0,m.width,m.height);map.addImage(id,x.getImageData(0,0,m.width,m.height),{pixelRatio:m.pixelRatio||2})};
 map.on('styleimagemissing',e=>{if(sprite.complete&&sprite.naturalWidth)addImg(e.id);else{pending.add(e.id);spriteReady.then(()=>{pending.forEach(addImg);pending.clear()})}});
-let ready=false,before;const LYR={cor:['cor','path'],sac:['sac'],hn:['hn'],wrz:['wrz']};
+let ready=false,before;const LYR={cor:['cor','path'],sac:['sac'],hn:['hn'],wrz:['wrz'],imis:['imis-c','imis-t']};
 const fc=f=>({type:'FeatureCollection',features:f});
 const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_markers')?'hiking_route_markers':undefined;
  map.addSource('dem',{type:'raster-dem',tiles:[DEM],tileSize:512,encoding:'terrarium',maxzoom:14});
@@ -131,6 +138,9 @@ const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_mar
  map.addLayer({id:'hn',type:'raster',source:'hn',layout:{visibility:'none'},paint:{'raster-opacity':.55}},before);
  map.addSource('wrz',{type:'raster',tiles:[WMTS('ch.bafu.wrz-wildruhezonen_portal')],tileSize:256,maxzoom:17,bounds:[5.9,45.8,10.5,47.85]});
  map.addLayer({id:'wrz',type:'raster',source:'wrz',minzoom:9,paint:{'raster-opacity':.7}},before);
+ map.addSource('snow',{type:'geojson',data:fc([])});
+ map.addLayer({id:'snow-f',type:'fill',source:'snow',paint:{'fill-color':['get','fill'],'fill-opacity':.42}},'wrz');
+ map.addLayer({id:'snow-l',type:'line',source:'snow',paint:{'line-color':['get','fill'],'line-width':.6,'line-opacity':.9}},'wrz');
  map.addSource('sac',{type:'raster',tiles:[WMTS(LAYER)],tileSize:256,maxzoom:17,bounds:[5.9,45.8,10.5,47.85]});
  map.addLayer({id:'sac',type:'raster',source:'sac',paint:{'raster-opacity':.9}},before);
  map.addSource('path',{type:'geojson',data:fc([])});
@@ -142,7 +152,11 @@ const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_mar
  map.addSource('pts',{type:'geojson',data:fc([])});
  map.addLayer({id:'ptc',type:'circle',source:'pts',paint:{'circle-radius':5,'circle-color':'#0b1a66','circle-stroke-color':'#fff','circle-stroke-width':2}});
  map.addLayer({id:'pts',type:'symbol',source:'pts',layout:{'text-field':['get','n'],'text-font':['Inter-SemiBold'],'text-size':12,'text-offset':[0,-1.1]},paint:{'text-color':'#0b1a66','text-halo-color':'#fff','text-halo-width':2}});
- applyLayers();if(AREA)addCor();if(AREA&&AREA.res.length)draw();hint();
+ map.addSource('imis',{type:'geojson',data:fc([])});
+ map.addLayer({id:'imis-c',type:'circle',source:'imis',paint:{'circle-radius':['interpolate',['linear'],['zoom'],7,['case',['get','snow'],4,2.5],12,['case',['get','snow'],8,5]],'circle-color':['get','col'],'circle-stroke-color':['case',['get','snow'],'#0b1a66','#7b8794'],'circle-stroke-width':1.5}});
+ map.addLayer({id:'imis-t',type:'symbol',source:'imis',minzoom:9,layout:{'text-field':['get','lab'],'text-font':['Inter-SemiBold'],'text-size':11,'text-offset':[0,1.2],'text-anchor':'top','text-allow-overlap':false},paint:{'text-color':'#0b1a66','text-halo-color':'#fff','text-halo-width':1.8}});
+ map.on('mouseenter','imis-c',()=>map.getCanvas().style.cursor='pointer');map.on('mouseleave','imis-c',()=>map.getCanvas().style.cursor='');
+ applyLayers();if(AREA)addCor();if(AREA&&AREA.res.length)draw();hint();loadSnow();showImis();
 };
 map.on('load',init);const tryInit=()=>{if(!ready&&map.isStyleLoaded())init()};map.on('idle',tryInit);const iv=setInterval(()=>{tryInit();if(ready)clearInterval(iv)},400);
 const vis=l=>document.querySelector(`.mode[data-l="${l}"]`).getAttribute('aria-pressed')==='true';
@@ -173,7 +187,8 @@ $('rl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)re
 document.querySelectorAll('[data-ex]').forEach(b=>b.addEventListener('click',()=>{$('q').value=b.dataset.ex;search(b.dataset.ex)}));
 
 // Klick auf Skiroute
-map.on('click',async e=>{if(map.getZoom()<10){map.flyTo({center:e.lngLat,zoom:12,duration:800});return}
+map.on('click',async e=>{const sf=vis('imis')&&map.getLayer('imis-c')?map.queryRenderedFeatures([[e.point.x-6,e.point.y-6],[e.point.x+6,e.point.y+6]],{layers:['imis-c']}):[];if(sf.length){imisPopup(sf[0].properties.c,e.lngLat);return}
+ if(map.getZoom()<10){map.flyTo({center:e.lngLat,zoom:12,duration:800});return}
  const b=map.getBounds();const sz=map.getCanvas();const ext=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].join(',');
  const j=await fetch(`${API}/MapServer/identify?geometryType=esriGeometryPoint&geometry=${e.lngLat.lng},${e.lngLat.lat}&imageDisplay=${sz.clientWidth},${sz.clientHeight},96&mapExtent=${ext}&tolerance=8&layers=all:${LAYER}&sr=4326&returnGeometry=false&lang=de`).then(r=>r.json()).catch(()=>null);
  const R=(j&&j.results||[]).filter(x=>x.properties.target_name);if(!R.length)return;
@@ -262,6 +277,7 @@ function afterSel(){const r=selRes();if(!r){return}const p=r.f.properties;const 
  <div class="bar" title="Anteil der Strecke nach Hangneigung"><i style="width:${sh[0]}%;background:#9fb3ec"></i><i style="width:${sh[1]}%;background:#f08c00"></i><i style="width:${sh[2]}%;background:#d0021b"></i></div>
  <p class="mu small">unter 30° ${Math.round(sh[0])} % · 30 bis 35° ${Math.round(sh[1])} % · über 35° ${Math.round(sh[2])} %</p>
  <div class="ok${r.match<.6?' lo':''}"><b>${Math.round(r.match*100)} % der swisstopo Route</b> liegen im berechneten Korridor.${r.match<.6?' Die Route weicht deutlich vom Modell ab, oft wegen Wald, Felsstufen oder einer bewusst gewählten Linie.':''}</div>
+ <div id="snowBox" style="margin-top:10px">${snowNear(r)}</div>
  <div style="margin-top:10px" id="sgBox"><button class="btn" id="sgB">Bewertung von Skitourenguru laden</button></div>
  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="z3">${is3d?'Ansicht ausrichten':'In 3D anschauen'}</button><button class="btn" id="z2">Route zeigen</button></div>`;
  $('sgB').addEventListener('click',()=>loadSg(r));$('z2').addEventListener('click',()=>fitR(r));
@@ -280,6 +296,35 @@ let SG=null;async function loadSg(r){const box=$('sgBox');box.innerHTML='<p clas
   box.innerHTML='<h3 style="margin:6px 0">Skitourenguru heute</h3>'+hits.map(f=>{const q=f.properties;const c=q.risk<1?'#2f9e44':q.risk<2?'#f08c00':'#d0021b';return`<p style="margin:4px 0"><span class="risk" style="background:${c}">${esc(q.risk.toFixed(1))}</span> ${esc(q.start)} nach ${esc(q.stop)} · ${esc(q.ele)} Hm · ${(q.len/1000).toFixed(1)} km</p>`}).join('')+
   `<p class="mu small">Risiko-Indikator von Skitourenguru aus Lawinenbulletin und Gelände. Gültig ${esc((bl.startValidity||'').replace('T',' ').slice(0,16))} bis ${esc((bl.stopValidity||'').slice(11,16))}. Details auf <a href="https://www.skitourenguru.ch" target="_blank" rel="noopener">skitourenguru.ch</a>.</p>`}
  catch(e){box.innerHTML='<p class="mu small">Skitourenguru konnte nicht geladen werden.</p>'}}
+
+// ===== Schnee: Karten des SLF und SNOWPACK an IMIS Stationen =====
+let SNOW=null,IMIS=null;
+const dayCH=off=>new Date(Date.now()-off*864e5).toLocaleDateString('sv-SE',{timeZone:'Europe/Zurich'});
+async function loadSnow(){const k=$('snow').value;SNOW=null;if(ready)map.getSource('snow').setData(fc([]));$('lgSnow').innerHTML='';if(!k){if(SELF)refreshSnowBox();return}
+ for(const off of [0,1]){try{const r=await fetch(`https://snow-maps-hs.slf.ch/public/${k}/${dayCH(off)}/geojson`);if(!r.ok)continue;const j=await r.json();if(!j.features||!j.features.length)continue;
+  if($('snow').value!==k)return;j.features.sort((a,b)=>a.properties.zIndex-b.properties.zIndex);SNOW={k,j,day:dayCH(off)};if(ready)map.getSource('snow').setData(j);
+  const hs=k.startsWith('hs');$('lgSnow').innerHTML=`<b>${hs?'Schneehöhe':'Neuschnee '+k.slice(-2,-1)+(k.endsWith('1D')?' Tag':' Tage')} SLF ${esc(fmtDay(j.validAt||SNOW.day))}</b>`+j.features.map(f=>`<div><svg width="26" height="10"><rect width="24" height="10" fill="${esc(f.properties.fill)}"/></svg>ab ${f.properties.value} cm</div>`).join('');if(SELF)refreshSnowBox();return}catch(e){}}
+ $('lgSnow').innerHTML='<b>Schneekarte SLF</b><div class="mu">nicht verfügbar</div>'}
+$('snow').addEventListener('change',loadSnow);
+const fmtDay=d=>{const t=new Date(d.length>10?d:d+'T12:00:00');return t.toLocaleDateString('de-CH',{day:'numeric',month:'numeric'})+(d.length>10?' '+t.toLocaleTimeString('de-CH',{hour:'2-digit',minute:'2-digit'}):'')};
+const HNC=v=>v==null?'#c3cad3':v<1?'#eef2f7':v<10?'#a9c8f0':v<30?'#4f8fdc':v<50?'#1f5fb8':'#7b2cbf';
+async function showImis(){if(!IMIS){try{IMIS=await fetch('imis.json',{cache:'no-cache'}).then(r=>{if(!r.ok)throw 0;return r.json()})}catch(e){IMIS={st:[],err:1}}}
+ if(!ready)return;const snowSt=s=>s.hs!=null;
+ map.getSource('imis').setData(fc(IMIS.st.map(s=>({type:'Feature',properties:{c:s.c,snow:snowSt(s),col:snowSt(s)?HNC(s.hn):'#ffffff',lab:snowSt(s)?`${s.hs} cm${s.hn?' +'+s.hn:''}`:(s.vmax!=null?s.vmax+' km/h':'')},geometry:{type:'Point',coordinates:[s.lo,s.la]}}))));
+ $('lgImis').innerHTML=IMIS.err?'<b>SNOWPACK Stationen</b><div class="mu">Daten nur in der veröffentlichten Seite</div>':`<b>SNOWPACK Neuschnee 24 h</b>`+[[0,'0 cm'],[5,'1 bis 9 cm'],[20,'10 bis 29 cm'],[40,'30 bis 49 cm'],[60,'ab 50 cm']].map(([v,t])=>`<div><svg width="14" height="14"><circle cx="7" cy="7" r="5" fill="${HNC(v)}" stroke="#0b1a66" stroke-width="1.5"/></svg>${t}</div>`).join('')+`<div><svg width="14" height="14"><circle cx="7" cy="7" r="4" fill="#fff" stroke="#7b8794" stroke-width="1.5"/></svg>Windstation</div><div class="mu">Stand ${esc(fmtDay(IMIS.erstellt))}</div>`;
+ if(SELF)refreshSnowBox()}
+const DIR=d=>d==null?'':['N','NO','O','SO','S','SW','W','NW'][Math.round(d/45)%8];
+function imisPopup(c,ll){const s=IMIS.st.find(x=>x.c===c);if(!s)return;const row=(k,v)=>v==null||v===''?'':`<dt>${k}</dt><dd>${v}</dd>`;
+ new maplibregl.Popup({maxWidth:'280px'}).setLngLat(ll).setHTML(`<div class="pop"><b>${esc(s.l)}</b> ${esc(s.c)} · ${s.e} m<dl>${row('Schneehöhe',s.hs!=null?s.hs+' cm':null)}${row('Änderung 24 h',s.dhs!=null?(s.dhs>0?'+':'')+s.dhs+' cm':null)}${row('Neuschnee heute',s.hn!=null?s.hn+' cm':null)}${row('Neuschnee gestern',s.hn2!=null?s.hn2+' cm':null)}${row('Lufttemperatur',s.ta!=null?s.ta+' °C':null)}${row('Max 24 h',s.tamax!=null?s.tamax+' °C':null)}${row('Schneeoberfläche',s.tss!=null?s.tss+' °C':null)}${row('Wind Böen 24 h',s.vmax!=null?s.vmax+' km/h '+DIR(s.dw):null)}</dl><div class="mu small">Neuschnee modelliert mit SNOWPACK, Messwerte IMIS, Stand ${esc(fmtDay(s.t||IMIS.erstellt))}. Quelle <a href="https://www.slf.ch" target="_blank" rel="noopener">SLF</a></div></div>`).addTo(map)}
+function inPoly(pt,geom){const [x,y]=pt;const polys=geom.type==='Polygon'?[geom.coordinates]:geom.coordinates;for(const P of polys){let ins=false;for(const ring of P){for(let i=0,j=ring.length-1;i<ring.length;j=i++){const [xi,yi]=ring[i],[xj,yj]=ring[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)ins=!ins}}if(ins)return true}return false}
+const snowClass=pt=>{if(!SNOW)return null;let v=null;for(const f of SNOW.j.features)if(inPoly(pt,f.geometry))v=f.properties.value;return v};
+const kmD=(a,b)=>Math.hypot((a[0]-b[0])*76,(a[1]-b[1])*111);
+function snowNear(r){let h='<h3 style="margin:6px 0">Schnee</h3>';
+ if(SNOW){const hs=SNOW.k.startsWith('hs');const a=snowClass(r.t.sp),b=snowClass(r.t.ep);const lab=v=>v==null?(hs?'unter 5 cm':'kein'):'ab '+v+' cm';h+=`<p class="snw">${hs?'Schneehöhe':'Neuschnee'} SLF am Start <b>${lab(a)}</b>, am Ziel <b>${lab(b)}</b></p>`}
+ if(IMIS&&IMIS.st.length){const N=IMIS.st.filter(s=>s.hs!=null).map(s=>({s,d:kmD([s.lo,s.la],r.mid)})).filter(x=>x.d<25).sort((a,b)=>a.d-b.d).slice(0,3);
+  h+=N.length?N.map(({s,d})=>`<p class="snw"><b>${esc(s.l)}</b> ${s.e} m, ${Math.round(d)} km: Schneehöhe <b>${s.hs} cm</b>${s.hn!=null?`, Neuschnee SNOWPACK <b>${s.hn} cm</b> heute, ${s.hn2??'?'} cm gestern`:''}${s.vmax!=null?`, Böen ${s.vmax} km/h`:''}</p>`).join('')+'<p class="mu small">Nächste IMIS Schneestationen, Neuschnee modelliert mit SNOWPACK, Quelle SLF.</p>':'<p class="mu small">Keine IMIS Schneestation in 25 km.</p>'}
+ return h}
+function refreshSnowBox(){const r=selRes();const b=$('snowBox');if(r&&b)b.innerHTML=snowNear(r)}
 
 // ===== Rechenkern im Hintergrund =====
 const WORKER=`
