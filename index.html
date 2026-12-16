@@ -78,6 +78,8 @@ select.mode{appearance:auto;padding:6px 10px;background:var(--sand);color:var(--
 .tip .maplibregl-popup-content{padding:6px 11px;font-size:12.5px;border-radius:999px}
 #hint{position:absolute;left:50%;transform:translateX(-50%);bottom:14px;background:var(--g9);color:#fff;font-size:12.5px;padding:7px 14px;border-radius:999px;z-index:2;max-width:calc(100% - 140px);box-shadow:0 4px 14px rgba(31,58,43,.2)}
 #hint:empty{display:none}
+#flyStop{position:absolute;left:50%;transform:translateX(-50%);bottom:56px;z-index:3;box-shadow:0 6px 18px rgba(31,58,43,.3)}
+#flyStop[hidden]{display:none}
 .maplibregl-popup-content{font:13px "Inter Variable",system-ui,sans-serif;padding:10px 12px;border-radius:14px;box-shadow:0 6px 20px rgba(31,58,43,.18)}
 .maplibregl-popup-content ul{margin:4px 0 0;padding-left:16px}
 .maplibregl-ctrl-group{border-radius:14px!important;overflow:hidden}
@@ -139,7 +141,6 @@ select.mode{appearance:auto;padding:6px 10px;background:var(--sand);color:var(--
   <button class="mode" data-l="hn" aria-pressed="false">Neigung über 30°</button>
   <button class="mode" data-l="wrz" aria-pressed="true">Wildruhezonen</button>
   <select class="mode" id="snow" aria-label="Schneekarte SLF"><option value="">Schneekarte aus</option><option value="hs/map/HS1D" selected>Schneehöhe</option><option value="hn/map/HN1D">Neuschnee 1 Tag</option><option value="hn/map/HN2D">Neuschnee 2 Tage</option><option value="hn/map/HN3D">Neuschnee 3 Tage</option></select>
-  <button class="mode" data-l="imis" aria-pressed="true">SNOWPACK</button>
  </div>
  <div id="legend">
   <b>Berechnete Korridore</b>
@@ -152,6 +153,7 @@ select.mode{appearance:auto;padding:6px 10px;background:var(--sand);color:var(--
   <div id="lgSnow"></div><div id="lgImis"></div>
  </div>
  </div>
+ <button id="flyStop" class="btn p" hidden>Flyover stoppen</button>
  <div id="hint">Ab Zoom 11 eine rote Skiroute anklicken</div>
 </div>
 </div>
@@ -181,6 +183,7 @@ const sprite=new Image();const spriteReady=new Promise(r=>{sprite.onload=r});spr
 const addImg=id=>{const m=SPRITE_JSON[id];if(!m||map.hasImage(id))return;const c=document.createElement('canvas');c.width=m.width;c.height=m.height;const x=c.getContext('2d');x.drawImage(sprite,m.x,m.y,m.width,m.height,0,0,m.width,m.height);map.addImage(id,x.getImageData(0,0,m.width,m.height),{pixelRatio:m.pixelRatio||2})};
 map.on('styleimagemissing',e=>{if(sprite.complete&&sprite.naturalWidth)addImg(e.id);else{pending.add(e.id);spriteReady.then(()=>{pending.forEach(addImg);pending.clear()})}});
 let ready=false,before;const LYR={cor:['cor','path'],sac:['sac','sacv-hit','sacv-hov'],hn:['hn'],wrz:['wrz'],imis:['imis-c','imis-t']};
+// Ebenen ohne eigenen Knopf bleiben immer sichtbar
 const fc=f=>({type:'FeatureCollection',features:f});
 const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_markers')?'hiking_route_markers':undefined;
  map.addSource('dem',{type:'raster-dem',tiles:[DEM],tileSize:512,encoding:'terrarium',maxzoom:14});
@@ -212,12 +215,12 @@ const init=()=>{if(ready)return;ready=true;before=map.getLayer('hiking_route_mar
  applyLayers();if(AREA)addCor();if(AREA&&AREA.res.length)draw();hint();loadSnow();showImis();loadSacv();
 };
 map.on('load',init);const tryInit=()=>{if(!ready&&map.isStyleLoaded())init()};map.on('idle',tryInit);const iv=setInterval(()=>{tryInit();if(ready)clearInterval(iv)},400);
-const vis=l=>document.querySelector(`.mode[data-l="${l}"]`).getAttribute('aria-pressed')==='true';
+const vis=l=>{const b=document.querySelector(`.mode[data-l="${l}"]`);return !b||b.getAttribute('aria-pressed')==='true'};
 function applyLayers(){if(!ready)return;for(const [k,ls] of Object.entries(LYR))ls.forEach(l=>map.getLayer(l)&&map.setLayoutProperty(l,'visibility',vis(k)?'visible':'none'))}
 document.querySelectorAll('.mode[data-l]').forEach(b=>b.addEventListener('click',()=>{b.setAttribute('aria-pressed',String(b.getAttribute('aria-pressed')!=='true'));applyLayers()}));
 function hint(){$('hint').textContent=map.getZoom()<10&&!AREA?'Hineinzoomen, dann lassen sich die Skirouten anklicken':''}
 map.on('zoomend',hint);
-let is3d=false;const set3d=on=>{is3d=on;$('b3d').textContent=on?'2D':'3D';
+let is3d=false;const set3d=on=>{if(!on&&typeof stopFly==='function')stopFly();is3d=on;$('b3d').textContent=on?'2D':'3D';
  if(on){map.setTerrain({source:'dem',exaggeration:1.3});const r=selRes();map.easeTo({pitch:68,bearing:r?r.bear:map.getBearing(),zoom:Math.min(13.5,Math.max(12.5,map.getZoom())),center:r?r.mid:map.getCenter(),duration:1400})}
  else{map.setTerrain(null);map.easeTo({pitch:0,bearing:0,duration:900})}};
 $('b3d').addEventListener('click',()=>set3d(!is3d));
@@ -281,7 +284,7 @@ const prog=(f,t)=>{$('stat').hidden=false;$('pg').style.width=Math.round(f*100)+
 async function img(u){const r=await fetch(u);if(!r.ok)throw new Error(r.status);return createImageBitmap(await r.blob())}
 async function getFeature(id){const j=await fetch(`${API}/MapServer/${LAYER}/${encodeURIComponent(id)}?geometryFormat=geojson&sr=4326&lang=de`).then(r=>r.json());const f=j.feature;f.featureId=f.featureId||f.id||id;return f}
 const inArea=(A,b)=>b[0]>=A.bb[0]&&b[2]<=A.bb[2]&&b[1]>=A.bb[1]&&b[3]<=A.bb[3];
-async function openRoute(id){location.hash='r='+encodeURIComponent(id);if(typeof sheet==='function'){$('q').blur();sheet(1)}SELF=id;
+async function openRoute(id){if(typeof stopFly==='function')stopFly();location.hash='r='+encodeURIComponent(id);if(typeof sheet==='function'){$('q').blur();sheet(1)}SELF=id;
  try{if(AREA){const r=AREA.res.find(x=>x&&x.f.featureId===id);if(r){afterSel();return}}
   prog(.02,'Route wird geladen.');const f=await getFeature(id);
   if(AREA&&inArea(AREA,f.bbox)){const k=AREA.tours.findIndex(t=>t.f.featureId===id);if(k>=0){AREA.order.unshift(k);showPending(f);return}}
@@ -355,8 +358,9 @@ function afterSel(){const r=selRes();if(!r){return}const p=r.f.properties;const 
  <div class="ok${r.match<.6?' lo':''}"><b>${Math.round(r.match*100)} % der swisstopo Route</b> liegen im berechneten Korridor.${r.match<.6?' Die Route weicht deutlich vom Modell ab, oft wegen Wald, Felsstufen oder einer bewusst gewählten Linie.':''}</div>
  <div id="snowBox" style="margin-top:10px">${snowNear(r)}</div>
  <div style="margin-top:10px" id="sgBox"><button class="btn" id="sgB">Bewertung von Skitourenguru laden</button></div>
- <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="z3">${is3d?'Ansicht ausrichten':'In 3D anschauen'}</button><button class="btn" id="z2">Route zeigen</button></div>`;
+ <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button class="btn p" id="fly">Flyover</button><button class="btn" id="z3">${is3d?'Ansicht ausrichten':'In 3D anschauen'}</button><button class="btn" id="z2">Route zeigen</button></div>`;
  $('sgB').addEventListener('click',()=>loadSg(r));$('z2').addEventListener('click',()=>fitR(r));
+ $('fly').addEventListener('click',()=>flyover(r));
  $('z3').addEventListener('click',()=>{if(!is3d)set3d(true);else map.easeTo({center:r.mid,bearing:r.bear,pitch:68,zoom:13.4,duration:1200})});
  netList();draw();if(!is3d)fitR(r)}
 const pad=()=>innerWidth<760?{top:60,bottom:40,left:20,right:20}:{top:80,bottom:50,left:290,right:60};
@@ -426,6 +430,29 @@ onmessage=e=>{const m=e.data;
   const path=[];let v=en;while(v>=0&&path.length<N){path.push(v);if(v===s)break;v=S.p[v]}path.reverse();
   const psl=new Float32Array(path.length);path.forEach((v,i)=>psl[i]=sl[v]);
   postMessage({t:'res',k,c,path,best,sl:psl},[c.buffer,psl.buffer])}};`;
+
+// ===== Flyover: Kamera fliegt im 3D Modus entlang des Aufstiegs =====
+let FLY=null;
+const brg=(a,b)=>Math.atan2((b[0]-a[0])*Math.cos(a[1]*Math.PI/180),b[1]-a[1])*180/Math.PI;
+function stopFly(){if(!FLY)return;cancelAnimationFrame(FLY.raf);clearTimeout(FLY.to);FLY.off.forEach(f=>f());FLY=null;$('flyStop').hidden=true;const b=$('fly');if(b)b.textContent='Flyover';map.stop()}
+function flyover(r){if(FLY){stopFly();return}
+ const P=r.path;if(!P||P.length<2)return;const C=[0];for(let i=1;i<P.length;i++)C.push(C[i-1]+kmD(P[i-1],P[i]));const L=C[C.length-1];
+ const at=s=>{s=Math.max(0,Math.min(L,s));let i=1;while(i<C.length-1&&C[i]<s)i++;const t=(s-C[i-1])/Math.max(1e-9,C[i]-C[i-1]);return[P[i-1][0]+(P[i][0]-P[i-1][0])*t,P[i-1][1]+(P[i][1]-P[i-1][1])*t]};
+ const dur=Math.min(60000,Math.max(18000,L*5500));
+ FLY={raf:0,to:0,off:[]};$('flyStop').hidden=false;const fb=$('fly');if(fb)fb.textContent='Flyover stoppen';if(typeof sheet==='function')sheet(0);
+ // jede Berührung der Karte beendet den Flug
+ const ev=['mousedown','touchstart','wheel'];const h=()=>stopFly();ev.forEach(e=>map.getCanvas().addEventListener(e,h,{passive:true}));FLY.off.push(()=>ev.forEach(e=>map.getCanvas().removeEventListener(e,h)));
+ const go=()=>{if(!FLY)return;const p0=at(0);let b=brg(p0,at(0.4));
+  map.flyTo({center:p0,zoom:14.6,pitch:62,bearing:b,duration:2200,essential:true});
+  FLY.to=setTimeout(()=>{if(!FLY)return;const t0=performance.now();
+   const step=now=>{if(!FLY)return;const u=Math.min(1,(now-t0)/dur);const e=u<.5?2*u*u:1-(-2*u+2)**2/2;const s=e*L;const pos=at(s);
+    const tb=brg(pos,at(s+0.4));let d=((tb-b+540)%360)-180;b+=d*0.05;
+    map.jumpTo({center:pos,bearing:b,pitch:62,zoom:14.6});
+    if(u<1)FLY.raf=requestAnimationFrame(step);
+    else{map.easeTo({center:P[P.length-1],bearing:b+120,pitch:58,zoom:14.2,duration:9000,easing:t=>t,essential:true});FLY.to=setTimeout(stopFly,9100)}};
+   FLY.raf=requestAnimationFrame(step)},2300)};
+ if(!is3d){set3d(true);FLY.to=setTimeout(go,1500)}else go()}
+$('flyStop').addEventListener('click',stopFly);
 
 // ===== Handy: Liste als verschiebbares Blatt =====
 const MQ=matchMedia('(max-width:760px)');const AS=$('aside');let sheetH=null;
