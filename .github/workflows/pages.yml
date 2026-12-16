@@ -30,7 +30,7 @@ jobs:
       - name: Seite zusammenstellen
         run: |
           mkdir -p _site
-          cp index.html _site/
+          cp index.html kacheln.html _site/
           touch _site/.nojekyll
       - name: IMIS und SNOWPACK Daten vom SLF holen
         run: node tools/imis.mjs _site/imis.json || echo '{"st":[],"err":1}' > _site/imis.json
